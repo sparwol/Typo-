@@ -1,0 +1,10 @@
+# Build / IDE / local machine state (several of these are currently tracked: see docs/TOOLCHAIN.md)
+.gradle/
+.idea/
+build/
+local.properties
+*.iml
+.kotlin/
+__pycache__/
+*.pyc
+codebook*.json

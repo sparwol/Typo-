@@ -1,4 +1,6 @@
 /*
+ * Copyright 2019 Google Inc. All Rights Reserved.
+ *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -16,136 +18,66 @@
 package com.wolfe.typo.main
 
 import android.app.Application
-import android.os.Handler
-import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.Transformations
-import com.google.android.gms.tasks.OnCompleteListener
-import com.google.android.gms.tasks.Task
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.nl.languageid.LanguageIdentification
-import com.wolfe.typo.util.Language
-import com.wolfe.typo.util.ResultOrError
-import com.wolfe.typo.util.SmoothedMutableLiveData
-import com.google.mlkit.nl.translate.TranslateLanguage
-import com.google.mlkit.nl.translate.Translation
-import com.google.mlkit.nl.translate.Translator
-import com.google.mlkit.nl.translate.TranslatorOptions
+import com.wolfe.typo.R
+import com.wolfe.typo.core.Extractor
+import com.wolfe.typo.core.Scanner
 import com.wolfe.typo.main.MainFragment.Companion.DESIRED_HEIGHT_CROP_PERCENT
 import com.wolfe.typo.main.MainFragment.Companion.DESIRED_WIDTH_CROP_PERCENT
+import com.wolfe.typo.util.ProtectedStore
+import com.wolfe.typo.util.SmoothedMutableLiveData
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
-    //Language identification
-    private val languageIdentification = LanguageIdentification.getClient()
-
-    val targetLang = MutableLiveData<Language>()
+    /** Text read from the camera frame (OCR), settled before it is emitted. */
     val sourceText = SmoothedMutableLiveData<String>(SMOOTHING_DURATION)
+
     val imageCropPercentages = MutableLiveData<Pair<Int, Int>>()
         .apply { value = Pair(DESIRED_HEIGHT_CROP_PERCENT, DESIRED_WIDTH_CROP_PERCENT) }
-    val translatedText = MediatorLiveData<ResultOrError>()
-    private val translating = MutableLiveData<Boolean>()
-    val modelDownloading = SmoothedMutableLiveData<Boolean>(SMOOTHING_DURATION)
 
-    private var modelDownloadTask: Task<Void> = Tasks.forCanceled()
+    val protectedDomains = MutableLiveData(ProtectedStore.load(application))
 
-    private val translators =
-        object : LruCache<TranslatorOptions, Translator>(NUM_TRANSLATORS) {
-            override fun create(options: TranslatorOptions): Translator {
-                return Translation.getClient(options)
-            }
+    /** Human-readable scan result for the current text and protected list. */
+    val findings = MediatorLiveData<String>()
 
-            override fun entryRemoved(
-                evicted: Boolean,
-                key: TranslatorOptions,
-                oldValue: Translator,
-                newValue: Translator?
-            ) {
-                oldValue.close()
-            }
-        }
-
-    val sourceLang = Transformations.switchMap(sourceText) { text ->
-        val result = MutableLiveData<Language>()
-        languageIdentification.identifyLanguage(text)
-            .addOnSuccessListener {
-                if (it != "und")
-                    result.value = Language(it)
-            }
-        result
+    fun setProtected(domains: List<String>) {
+        ProtectedStore.save(getApplication(), domains)
+        protectedDomains.value = domains
     }
 
-    override fun onCleared() {
-        // TODO Shut down ML Kit clients.
+    private fun refresh() {
+        findings.value = describe(sourceText.value.orEmpty(), protectedDomains.value.orEmpty())
     }
 
-    private fun translate(): Task<String> {
-        val text = sourceText.value
-        val source = sourceLang.value
-        val target = targetLang.value
-        if (modelDownloading.value != false || translating.value != false) {
-            return Tasks.forCanceled()
+    private fun describe(text: String, protectedList: List<String>): String {
+        val app = getApplication<Application>()
+        if (protectedList.isEmpty()) return app.getString(R.string.add_protected_hint)
+        if (text.isBlank()) return app.getString(R.string.point_camera_hint)
+        val hits = Scanner.scan(text, protectedList)
+        val sb = StringBuilder()
+        if (Extractor.hasInvisibleCharacters(text)) sb.append(app.getString(R.string.invisible_chars_warning)).append("\n\n")
+        if (hits.isEmpty()) return sb.append(app.getString(R.string.no_lookalikes)).toString()
+        for (hit in hits) {
+            sb.append("\u26A0 ").append(hit.report.score).append("/5  ").append(hit.candidate).append('\n')
+            for (f in hit.report.findings) {
+                sb.append("    \u2022 ").append(f.technique).append(" \u2192 ").append(f.imitates)
+                if (f.detail.isNotEmpty()) sb.append(" (").append(f.detail).append(')')
+                sb.append('\n')
+            }
         }
-        if (source == null || target == null || text == null || text.isEmpty()) {
-            return Tasks.forResult("")
-        }
-        val sourceLangCode = TranslateLanguage.fromLanguageTag(source.code)
-        val targetLangCode = TranslateLanguage.fromLanguageTag(target.code)
-        if (sourceLangCode == null || targetLangCode == null) {
-            return Tasks.forCanceled()
-        }
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(sourceLangCode)
-            .setTargetLanguage(targetLangCode)
-            .build()
-        val translator = translators[options]
-        modelDownloading.setValue(true)
-
-        // Register watchdog to unblock long running downloads
-        Handler().postDelayed({ modelDownloading.setValue(false) }, 15000)
-        modelDownloadTask = translator.downloadModelIfNeeded().addOnCompleteListener {
-            modelDownloading.setValue(false)
-        }
-        translating.value = true
-        return modelDownloadTask.onSuccessTask {
-            translator.translate(text)
-        }.addOnCompleteListener {
-            translating.value = false
-        }
+        return sb.toString().trimEnd()
     }
-
-    // Gets a list of all available translation languages.
-    val availableLanguages: List<Language> = TranslateLanguage.getAllLanguages()
-        .map { Language(it) }
 
     init {
-        modelDownloading.setValue(false)
-        translating.value = false
-        // Create a translation result or error object.
-        val processTranslation =
-            OnCompleteListener<String> { task ->
-                if (task.isSuccessful) {
-                    translatedText.value = ResultOrError(task.result, null)
-                } else {
-                    if (task.isCanceled) {
-                        // Tasks are cancelled for reasons such as gating; ignore.
-                        return@OnCompleteListener
-                    }
-                    translatedText.value = ResultOrError(null, task.exception)
-                }
-            }
-        // Start translation if any of the following change: detected text, source lang, target lang.
-        translatedText.addSource(sourceText) { translate().addOnCompleteListener(processTranslation) }
-        translatedText.addSource(sourceLang) { translate().addOnCompleteListener(processTranslation) }
-        translatedText.addSource(targetLang) { translate().addOnCompleteListener(processTranslation) }
+        findings.addSource(sourceText) { refresh() }
+        findings.addSource(protectedDomains) { refresh() }
+        refresh()
     }
 
     companion object {
         // Amount of time (in milliseconds) to wait for detected text to settle
         private const val SMOOTHING_DURATION = 50L
-
-        private const val NUM_TRANSLATORS = 1
     }
 }

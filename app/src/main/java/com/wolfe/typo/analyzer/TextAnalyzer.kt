@@ -31,6 +31,7 @@ import com.wolfe.typo.util.ImageUtils
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.lang.Exception
 
 /**
@@ -44,7 +45,7 @@ class TextAnalyzer(
     private val imageCropPercentages: MutableLiveData<Pair<Int, Int>>
 ) : ImageAnalysis.Analyzer {
 
-    private val detector = TextRecognition.getClient()
+    private val detector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
     // TODO: Add lifecycle observer to properly close ML Kit detectors
 

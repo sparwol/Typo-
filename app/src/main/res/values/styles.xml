@@ -36,17 +36,13 @@
         <item name="android:textColor">@android:color/darker_gray</item>
     </style>
 
-    <style name="TranslatedLangText" parent="SrcLangText">
-        <item name="android:textColor">@android:color/black</item>
-    </style>
-
     <style name="SrcText" parent="BaseText">
         <item name="android:textSize">28sp</item>
         <item name="android:textColor">@android:color/darker_gray</item>
     </style>
 
-    <style name="TranslatedText" parent="BaseText">
-        <item name="android:textSize">38sp</item>
+    <style name="FindingsText" parent="BaseText">
+        <item name="android:textSize">18sp</item>
         <item name="android:textColor">@android:color/black</item>
     </style>
 

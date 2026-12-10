@@ -31,7 +31,7 @@ object ImageUtils {
 
     fun convertYuv420888ImageToBitmap(image: Image): Bitmap {
         require(image.format == ImageFormat.YUV_420_888) {
-            "Unsupported image format $(image.format)"
+            "Unsupported image format ${image.format}"
         }
 
         val planes = image.planes

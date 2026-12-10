@@ -27,14 +27,14 @@ import android.view.LayoutInflater
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.wolfe.typo.util.ProtectedStore
 import androidx.camera.core.*
 import androidx.camera.core.Camera
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -42,8 +42,7 @@ import androidx.lifecycle.Observer
 import com.wolfe.typo.util.ScopedExecutor
 import com.wolfe.typo.R
 import com.wolfe.typo.analyzer.TextAnalyzer
-import com.wolfe.typo.util.Language
-import kotlinx.android.synthetic.main.main_fragment.*
+import com.wolfe.typo.databinding.MainFragmentBinding
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -78,7 +77,8 @@ class MainFragment : Fragment() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var imageAnalyzer: ImageAnalysis? = null
-    private lateinit var container: ConstraintLayout
+    private var _binding: MainFragmentBinding? = null
+    private val binding get() = _binding!!
     private lateinit var viewFinder: PreviewView
 
     /** Blocking camera operations are performed using this executor */
@@ -90,7 +90,8 @@ class MainFragment : Fragment() {
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        return inflater.inflate(R.layout.main_fragment, container, false)
+        _binding = MainFragmentBinding.inflate(inflater, container, false)
+        return binding.root
     }
 
     override fun onDestroyView() {
@@ -99,13 +100,13 @@ class MainFragment : Fragment() {
         // Shut down our background executor
         cameraExecutor.shutdown()
         scopedExecutor.shutdown()
+        _binding = null
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        container = view as ConstraintLayout
-        viewFinder = container.findViewById(R.id.viewfinder)
+        viewFinder = binding.viewfinder
 
         // Initialize our background executor
         cameraExecutor = Executors.newSingleThreadExecutor()
@@ -125,64 +126,26 @@ class MainFragment : Fragment() {
             requestPermissions(REQUIRED_PERMISSIONS, REQUEST_CODE_PERMISSIONS)
         }
 
-        // Get available language list and set up the target language spinner
-        // with default selections.
-        val adapter = ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_spinner_dropdown_item, viewModel.availableLanguages
-        )
+        binding.protectedButton.setOnClickListener { showProtectedDialog() }
+        viewModel.findings.observe(viewLifecycleOwner, Observer { binding.findingsText.text = it })
 
-        targetLangSelector.adapter = adapter
-        targetLangSelector.setSelection(adapter.getPosition(Language("en")))
-        targetLangSelector.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(
-                parent: AdapterView<*>,
-                view: View?,
-                position: Int,
-                id: Long
-            ) {
-                viewModel.targetLang.value = adapter.getItem(position)
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>) {}
-        }
-
-        viewModel.sourceLang.observe(viewLifecycleOwner, Observer { srcLang.text = it.displayName })
-        viewModel.translatedText.observe(viewLifecycleOwner, Observer { resultOrError ->
-            resultOrError?.let {
-                if (it.error != null) {
-                    translatedText.error = resultOrError.error?.localizedMessage
-                } else {
-                    translatedText.text = resultOrError.result
-                }
-            }
-        })
-        viewModel.modelDownloading.observe(viewLifecycleOwner, Observer { isDownloading ->
-            progressBar.visibility = if (isDownloading) {
-                View.VISIBLE
-            } else {
-                View.INVISIBLE
-            }
-            progressText.visibility = progressBar.visibility
-        })
-
-        overlay.apply {
+        binding.overlay.apply {
             setZOrderOnTop(true)
             holder.setFormat(PixelFormat.TRANSPARENT)
             holder.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceChanged(
-                    holder: SurfaceHolder?,
+                    holder: SurfaceHolder,
                     format: Int,
                     width: Int,
                     height: Int
                 ) {
                 }
 
-                override fun surfaceDestroyed(holder: SurfaceHolder?) {
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
                 }
 
-                override fun surfaceCreated(holder: SurfaceHolder?) {
-                    holder?.let { drawOverlay(it, DESIRED_HEIGHT_CROP_PERCENT, DESIRED_WIDTH_CROP_PERCENT) }
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    drawOverlay(holder, DESIRED_HEIGHT_CROP_PERCENT, DESIRED_WIDTH_CROP_PERCENT)
                 }
 
             })
@@ -239,9 +202,9 @@ class MainFragment : Fragment() {
                     )
                 )
             }
-        viewModel.sourceText.observe(viewLifecycleOwner, Observer { srcText.text = it })
+        viewModel.sourceText.observe(viewLifecycleOwner, Observer { binding.srcText.text = it })
         viewModel.imageCropPercentages.observe(viewLifecycleOwner,
-            Observer { drawOverlay(overlay.holder, it.first, it.second) })
+            Observer { drawOverlay(binding.overlay.holder, it.first, it.second) })
 
         // Select back camera since text detection does not work with front camera
         val cameraSelector =
@@ -255,10 +218,29 @@ class MainFragment : Fragment() {
             camera = cameraProvider.bindToLifecycle(
                 this, cameraSelector, preview, imageAnalyzer
             )
-            preview.setSurfaceProvider(viewFinder.createSurfaceProvider())
+            preview.setSurfaceProvider(viewFinder.surfaceProvider)
         } catch (exc: IllegalStateException) {
             Log.e(TAG, "Use case binding failed. This must be running on main thread.", exc)
         }
+    }
+
+    private fun showProtectedDialog() {
+        val ctx = requireContext()
+        val input = EditText(ctx).apply {
+            setText(viewModel.protectedDomains.value.orEmpty().joinToString("\n"))
+            hint = getString(R.string.protected_hint)
+            minLines = 4
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.protected_title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                viewModel.setProtected(ProtectedStore.parse(input.text.toString()))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun drawOverlay(
@@ -266,7 +248,7 @@ class MainFragment : Fragment() {
         heightCropPercent: Int,
         widthCropPercent: Int
     ) {
-        val canvas = holder.lockCanvas()
+        val canvas = holder.lockCanvas() ?: return
         val bgPaint = Paint().apply {
             alpha = 140
         }

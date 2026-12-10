@@ -18,6 +18,7 @@
 package com.wolfe.typo.util
 
 import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.MutableLiveData
 
 /**
@@ -27,6 +28,7 @@ import androidx.lifecycle.MutableLiveData
  * @param duration time delay to wait in milliseconds
  */
 class SmoothedMutableLiveData<T>(private val duration: Long) : MutableLiveData<T>() {
+    private val handler = Handler(Looper.getMainLooper())
     private var pendingValue: T? = null
     private val runnable = Runnable {
         super.setValue(pendingValue)
@@ -35,8 +37,8 @@ class SmoothedMutableLiveData<T>(private val duration: Long) : MutableLiveData<T
     override fun setValue(value: T) {
         if (value != pendingValue) {
             pendingValue = value
-            Handler().removeCallbacks(runnable)
-            Handler().postDelayed(runnable, duration)
+            handler.removeCallbacks(runnable)
+            handler.postDelayed(runnable, duration)
         }
     }
 }

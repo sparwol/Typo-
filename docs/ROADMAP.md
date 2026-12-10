@@ -1,0 +1,41 @@
+# Roadmap
+
+## 0. Housekeeping
+- [x] Rename application ID away from `com.google.mlkit.codelab.translate` (now `com.wolfe.typo`)
+- [x] `core/` on modern Gradle/Kotlin (standalone)
+- [x] Migrate `app/` toolchain and code; `assembleDebug` succeeds (docs/TOOLCHAIN.md)
+- [ ] Run `app/` on a real device and fix whatever the CameraX/ML Kit jump broke
+- [ ] Replace deprecated `setTargetAspectRatio`, `getRealMetrics`, `requestPermissions`; edge-to-edge insets
+- [x] Add `.gitignore`
+- [ ] `git rm -r --cached` the tracked `.gradle/`, `.idea/`, `local.properties` (check the latter first)
+- [x] Drop translation code
+- [ ] Keep Apache-2.0 headers on files derived from the codelab; add LICENSE
+
+## 1. Lookalike engine (core module)
+- [x] Port `lookalike.py` to Kotlin, port `test_ref.py` cases to JUnit (standalone Gradle build, `./gradlew test` 12/12)
+- [ ] Load UTS #39 `confusables.txt`; punycode/IDNA decode; strip zero-width/bidi controls
+- [ ] Export test vectors from the Python reference so both stay in lockstep
+- [x] Protected-list storage (app-private; [ ] encrypt at rest)
+
+## 2. Scan UI
+- [x] Extract domains/URLs/emails from OCR text (`Extractor`, with tests)
+- [x] Findings panel: severity, technique, imitated domain (build verified, not run on a device)
+- [ ] Screenshot and paste input paths (exact code points, no OCR loss)
+- [ ] OCR-confidence heuristic for suspected homoglyphs in camera mode
+
+## 3. Permutation lab
+- [ ] Generator screen with scope acknowledgement
+- [ ] Export watchlist (CSV/TXT) for external DNS monitoring
+
+## 4. GlyphCode
+- [x] Offline codebook builder, first version (PIL/fontTools; proxy separability gate). See DESIGN section 4
+- [x] First visual check: random jitter is visibly bad; smooth warp usable at about 2% (DESIGN section 4)
+- [ ] Distinctive-but-smooth perturbations (stroke weight, variable-font axes); perceptual metric; CNN gate
+- [ ] Vector-PDF decoder; screenshot round-trip tests
+- [ ] CNN training with print/camera augmentation → TFLite
+- [ ] On-device decode; encoder UI
+- [ ] Measure real bits/char and photo-decode error rate; document honestly
+
+## 5. Reporting
+- [ ] Per-scan evidence record (timestamp, source, findings) in a format that drops into
+      the engagement finding workflow

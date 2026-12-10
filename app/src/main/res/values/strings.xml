@@ -18,7 +18,14 @@
 <resources>
     <string name="app_name">Typo+</string>
     <string name="unknown_error">Unknown error occurred.</string>
-    <string name="content_description_google_translate_attribution">Google Translate attribution</string>
     <string name="overlay_help">Center text in box</string>
-    <string name="downloading_model_files">Downloading model files...</string>
+    <string name="detected_text">Detected text</string>
+    <string name="protected_domains">Protected domains</string>
+    <string name="protected_title">Protected domains</string>
+    <string name="protected_hint">One domain per line, e.g. example.com</string>
+    <string name="add_protected_hint">Add the domains you want to protect (tap \"Protected domains\"), then point the camera at text.</string>
+    <string name="point_camera_hint">Point the camera at text containing a domain or URL.</string>
+    <string name="no_lookalikes">No lookalikes of your protected domains in the visible text.</string>
+    <string name="invisible_chars_warning">\u26A0 The text contains invisible characters (zero-width or direction controls) that can hide a spoofed domain.</string>
+    <string name="ocr_caveat">Camera OCR cannot tell lookalike letters apart (Latin a vs Cyrillic \u0430). Use pasted text for exact checks.</string>
 </resources>
