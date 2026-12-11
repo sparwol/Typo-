@@ -27,7 +27,7 @@ What changed in the code
   -> `LiveData.switchMap`; no-arg `Handler()` -> main-looper `Handler`.
 * Manifest: `package` moved to Gradle `namespace`; activity marked `exported`.
 * `SurfaceHolder.Callback` params are non-null; `lockCanvas()` result is null-checked.
-* Two latent bugs fixed: `SmoothedMutableLiveData` never cancelled its pending callback
+* Two latent bugs fixed: `SmoothedMutableLiveData` never canceled its pending callback
   (it used a different `Handler` each time), and an `ImageUtils` error message used `$(..)`
   instead of `${..}`.
 

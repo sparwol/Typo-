@@ -76,7 +76,7 @@ def perturb(rec, rng, amp):
 
 def perturb_smooth(rec, rng, amp, upem, n_waves=3):
     """Smooth low-frequency warp: every control point is displaced by the same continuous
-    vector field (sum of a few random sinusoids), so neighbouring points move together and
+    vector field (sum of a few random sinusoids), so neighboring points move together and
     strokes stay clean. Peak displacement is scaled to `amp` font units."""
     waves = [(rng.uniform(0.5, 2.0) * 2 * np.pi / upem, rng.uniform(0.5, 2.0) * 2 * np.pi / upem,
               rng.uniform(0, 2 * np.pi), rng.normal(size=2)) for _ in range(n_waves)]

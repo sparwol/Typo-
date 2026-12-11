@@ -5,11 +5,11 @@ in [0, s_c). Take blocks of n=5 letters whose capacities are pairwise coprime mo
 p_1..p_5 (in practice the letter's capacity is lowered to the nearest coprime value).
 The block message m < p_a*p_b*p_c (the three smallest moduli) is stored as residues
 r_i = m mod p_i. Any 3 residues recover m (CRT), so with n=5,k=3 the decoder can
-correct one wrongly recognised glyph: try each 3-subset, keep the m consistent with the
+correct one wrongly recognized glyph: try each 3-subset, keep the m consistent with the
 most residues.
 
 This is the part of FontCode that is deterministic math, and is fully testable without
-the CNN glyph recogniser or the font-manifold generator.
+the CNN glyph recognizer or the font-manifold generator.
 """
 from __future__ import annotations
 

@@ -18,7 +18,7 @@ object Extractor {
 
     fun hasInvisibleCharacters(text: String): Boolean = INVISIBLES.containsMatchIn(text)
 
-    /** Distinct candidates, in order of appearance, NFKC-normalised, lowercased, punycode decoded. */
+    /** Distinct candidates, in order of appearance, NFKC-normalized, lowercased, punycode decoded. */
     fun candidates(text: String): List<String> {
         val cleaned = Normalizer.normalize(INVISIBLES.replace(text, ""), Normalizer.Form.NFKC)
         return DOMAIN.findAll(cleaned)
