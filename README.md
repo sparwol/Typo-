@@ -9,9 +9,13 @@ hiding and recovering data in the shapes of letters.
 Built for offensive-security practitioners: phishing-resilience assessments, brand-exposure
 work, physical/onsite tests where the "evidence" is a photo of a screen or a printed page.
 
-> **Status:** early. The 2020 code in `app/` is the ML Kit camera + on-device OCR scaffold
-> (forked from Google's ML Kit translate codelab, Apache-2.0). The detection logic lives in
-> `core/` (Kotlin) with a Python reference under `reference/`; the app UI does not use it yet.
+> **Status:** early, but the Scan screen is wired end-to-end. Camera OCR (ML Kit, forked from
+> Google's translate codelab, Apache-2.0) feeds the lookalike-detection engine in `core/`
+> (Kotlin, with a Python reference under `reference/`) and renders findings below the preview.
+> `:app:assembleDebug` succeeds; it has **not** been run on a physical device or emulator yet
+> (no KVM in the dev environment — see `docs/TOOLCHAIN.md`), so the camera/OCR/findings path
+> is unverified in practice even though the code path exists and `core`'s engine itself is
+> fully tested (`cd core && ./gradlew test`, 19 cases, all passing).
 
 ## Modules
 

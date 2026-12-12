@@ -27,9 +27,12 @@ What changed in the code
   -> `LiveData.switchMap`; no-arg `Handler()` -> main-looper `Handler`.
 * Manifest: `package` moved to Gradle `namespace`; activity marked `exported`.
 * `SurfaceHolder.Callback` params are non-null; `lockCanvas()` result is null-checked.
-* Two latent bugs fixed: `SmoothedMutableLiveData` never canceled its pending callback
-  (it used a different `Handler` each time), and an `ImageUtils` error message used `$(..)`
-  instead of `${..}`.
+* Three latent bugs fixed: `SmoothedMutableLiveData` never canceled its pending callback
+  (it used a different `Handler` each time); an `ImageUtils` error message used `$(..)`
+  instead of `${..}`; and `TextAnalyzer` never closed its ML Kit `TextRecognizer`, leaking
+  the on-device model handle every time the camera was rebound (rotation, or leaving and
+  re-entering the scan screen) — it's now closed via a `DefaultLifecycleObserver` tied to
+  the fragment's view lifecycle.
 
 **Not verified**
 * Nothing has been run: no emulator (the VM has no KVM) and no device test. Camera

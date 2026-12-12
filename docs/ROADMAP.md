@@ -7,7 +7,9 @@
 - [ ] Run `app/` on a real device and fix whatever the CameraX/ML Kit jump broke
 - [ ] Replace deprecated `setTargetAspectRatio`, `getRealMetrics`, `requestPermissions`; edge-to-edge insets
 - [x] Add `.gitignore`
-- [ ] `git rm -r --cached` the tracked `.gradle/`, `.idea/`, `local.properties` (check the latter first)
+- [x] `git rm -r --cached` the tracked `.gradle/`, `.idea/`, `local.properties`, and `app/build/`
+      (the latter held stale `.dex` files from the old translate feature, long since removed
+      from source, plus a `local.properties` leaking the original author's local Windows path)
 - [x] Drop translation code
 - [ ] Keep Apache-2.0 headers on files derived from the codelab; add LICENSE
 

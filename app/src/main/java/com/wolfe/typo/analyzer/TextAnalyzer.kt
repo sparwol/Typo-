@@ -23,7 +23,9 @@ import android.util.Log
 import android.widget.Toast
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.MutableLiveData
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
@@ -43,11 +45,21 @@ class TextAnalyzer(
     private val lifecycle: Lifecycle,
     private val result: MutableLiveData<String>,
     private val imageCropPercentages: MutableLiveData<Pair<Int, Int>>
-) : ImageAnalysis.Analyzer {
+) : ImageAnalysis.Analyzer, DefaultLifecycleObserver {
 
     private val detector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-    // TODO: Add lifecycle observer to properly close ML Kit detectors
+    init {
+        // The ML Kit text recognizer holds a native/model handle; close it when the fragment's
+        // view lifecycle ends so it isn't leaked every time the camera is rebound (e.g. on
+        // rotation or when re-entering the scan screen).
+        lifecycle.addObserver(this)
+    }
+
+    override fun onDestroy(owner: LifecycleOwner) {
+        detector.close()
+        lifecycle.removeObserver(this)
+    }
 
     @androidx.camera.core.ExperimentalGetImage
     override fun analyze(imageProxy: ImageProxy) {
