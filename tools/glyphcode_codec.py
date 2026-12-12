@@ -54,11 +54,17 @@ from glyphcode_lib import SIZE, flatten, render, variant_outline
 
 
 class Codec:
-    def __init__(self, codebook_path: str, block_n: int = 3, block_k: int = 2):
+    def __init__(self, codebook_path: str, block_n: int = 3, block_k: int = 2, lookahead: int | None = None):
         if block_k >= block_n:
             raise ValueError("block_k must be < block_n (need redundancy to correct errors)")
         self.block_n = block_n
         self.block_k = block_k
+        # How many pending carrier positions blocks() is willing to search through at once
+        # looking for a workable combination, before giving up on the oldest one. Bigger
+        # finds more valid blocks (fewer carrier letters wasted to collisions) at the cost of
+        # trying more combinations; default scales with block_n and stays cheap (<=20 choose
+        # block_n is at most a few thousand combinations, all integer gcd checks).
+        self.lookahead = lookahead if lookahead is not None else max(4 * block_n, 15)
         self.book = json.load(open(codebook_path))
         self.font = TTFont(self.book["font"])
         self.letters = self.book["letters"]
@@ -83,26 +89,43 @@ class Codec:
         """Group carrier positions into blocks of block_n whose capacities admit pairwise
         coprime moduli (crt_code.coprime_moduli's greedy search can fail -- e.g. two carrier
         letters in the same window with the same small capacity leave no second coprime
-        modulus that low). Greedily pull in one more carrier position whenever the current
-        window doesn't admit coprime moduli, dropping the oldest pending position back out
-        each time, so collisions cost throughput (that letter ends up carrying nothing)
-        rather than crashing. Sorting each candidate window by capacity descending before the
-        coprime search measurably reduces how often that happens."""
+        modulus that low -- and this codebook's capacities are small and repeat often, so
+        collisions are common; see docs/DESIGN.md section 5).
+
+        A first version used a strict FIFO window of block_n positions and gave up on the
+        oldest one the moment that exact window failed. That wasted a lot of carrier letters:
+        with a wider lookahead buffer, some *other* block_n-combination from the same
+        positions often does admit coprime moduli even when the oldest-first window doesn't.
+        So this instead buffers up to self.lookahead pending positions and searches
+        itertools.combinations(pending, block_n) for the first combination that works.
+        combinations() enumerates in an order that holds the earliest elements fixed longest,
+        so the search is still biased toward using the oldest pending positions first (same
+        preference as before) -- it just isn't limited to only the single oldest-first window.
+        Only when no combination at all works, and the buffer is at capacity, does the oldest
+        position get dropped (that letter ends up carrying nothing, as before)."""
+        from itertools import combinations
         pos = self.carrier_positions(text)
         blocks: list[list[int]] = []
         pending: list[int] = []
         for p in pos:
             pending.append(p)
-            if len(pending) < self.block_n:
-                continue
-            order = sorted(pending, key=lambda i: -self.capacity(text[i]))
-            try:
-                C.coprime_moduli([self.capacity(text[i]) for i in order])
-            except ValueError:
-                pending.pop(0)   # oldest position in this window can't be placed yet; keep trying
-                continue
-            blocks.append(order)
-            pending = []
+            while len(pending) >= self.block_n:
+                found = None
+                for combo in combinations(pending, self.block_n):
+                    order = sorted(combo, key=lambda i: -self.capacity(text[i]))
+                    try:
+                        C.coprime_moduli([self.capacity(text[i]) for i in order])
+                    except ValueError:
+                        continue
+                    found = order
+                    break
+                if found is not None:
+                    blocks.append(found)
+                    pending = [i for i in pending if i not in found]
+                    continue
+                if len(pending) >= self.lookahead:
+                    pending.pop(0)  # buffer full and still nothing works; give up on the oldest
+                break
         return blocks
 
     def block_moduli(self, text: str, block: list[int]) -> list[int]:
@@ -205,7 +228,7 @@ def decode(codec: Codec, text: str, sheet: Image.Image) -> bytes:
 
 
 def cmd_encode(a):
-    codec = Codec(a.codebook, a.block_n, a.block_k)
+    codec = Codec(a.codebook, a.block_n, a.block_k, a.lookahead)
     img, _ = encode(codec, a.text, a.payload.encode())
     img.save(a.out)
     bits = codec.bit_budget(a.text)
@@ -213,7 +236,7 @@ def cmd_encode(a):
 
 
 def cmd_decode(a):
-    codec = Codec(a.codebook, a.block_n, a.block_k)
+    codec = Codec(a.codebook, a.block_n, a.block_k, a.lookahead)
     sheet = Image.open(a.input).convert("L")
     payload = decode(codec, a.text, sheet)
     sys.stdout.buffer.write(payload)
@@ -224,7 +247,7 @@ def cmd_demo(a):
     per-glyph and per-block numbers -- the "measure real bits/char and photo-decode error
     rate; document honestly" item in docs/ROADMAP.md section 4, for the clean-render /
     synthetically-degraded case (not yet an actual camera photo)."""
-    codec = Codec(a.codebook, a.block_n, a.block_k)
+    codec = Codec(a.codebook, a.block_n, a.block_k, a.lookahead)
     payload = a.payload.encode()
     img, residues = encode(codec, a.text, payload)
     bits = codec.bit_budget(a.text)
@@ -275,6 +298,9 @@ def main():
     def add_block_args(p):
         p.add_argument("--block-n", type=int, default=3, help="letters per CRT block (default 3)")
         p.add_argument("--block-k", type=int, default=2, help="residues needed to recover a block (default 2)")
+        p.add_argument("--lookahead", type=int, default=None,
+                       help="how many pending carrier positions blocks() searches at once "
+                            "for a workable combination (default: scales with --block-n)")
 
     pe = sub.add_parser("encode")
     pe.add_argument("codebook"); pe.add_argument("--text", required=True)

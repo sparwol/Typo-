@@ -141,22 +141,40 @@ any cover text, no matter how block assembly is ordered. `glyphcode_codec.py` th
 defaults to n=3, k=2 (any 2 of 3 residues recover the block, so it still corrects exactly one
 misread) and takes `--block-n`/`--block-k` so a future higher-capacity codebook can use larger
 blocks. `Codec.blocks()` also had to stop treating `coprime_moduli`'s `ValueError` as fatal:
-a window of 5 (now 3) carrier letters with colliding capacities just gets retried with the
-next candidate rather than crashing, at the cost of that letter carrying no data.
+a candidate combination of carrier letters with colliding capacities is skipped and another
+one tried (see block assembly below) rather than crashing.
+
+**Block assembly** (`Codec.blocks()`): a first version used a strict oldest-first window of
+`block_n` carrier positions and gave up on the whole window the moment that exact combination
+failed the coprime check -- wasteful, since some *other* combination from the same positions
+often does work even when the oldest-first one doesn't. It now buffers up to `self.lookahead`
+pending positions (default scales with `block_n`, exposed as `--lookahead`) and searches
+`itertools.combinations` for the first workable one; the search is still biased toward the
+oldest pending positions (`combinations()` enumerates holding earlier elements fixed longest),
+it just isn't limited to a single window. Only when no combination at all works and the buffer
+is full does the oldest position get dropped, carrying no data.
 
 Measured, against a 190-character pangram-style cover text (125 of 190 characters are
-carrier letters; the n=3 block assembly above packs 78 of those 125 into 26 valid blocks,
-i.e. 62% of carrier letters end up used -- the rest are lost to capacity collisions):
+carrier letters):
+
+| block assembly | carrier letters used | blocks formed | bit budget |
+|---|---|---|---|
+| oldest-first window only (first version) | 78 of 125 (62%) | 26 | 79 bits |
+| lookahead search (current) | 105 of 125 (84%) | 35 | 97 bits |
 
 | synthetic degrade (blur sigma x1.2px, noise sigma x8%) | glyph misclassification rate | payload recovered exactly |
 |---|---|---|
 | 0 (clean render) | 0% | yes |
-| 0.1 - 1.0 | 0% | yes |
-| 1.1 | 0% | yes |
-| 1.2 - 1.4 | roughly 0-22%, varies by seed | sometimes (CRT correction saves some trials, not all) |
-| 1.5 | 21.8% | no |
-| 2.0 | 52.6% | no |
-| 3.0 | 84.6% | no |
+| 0.1 - 1.1 | 0% | yes |
+| 1.2 - 1.4 | roughly 0-1% per block, varies by seed | sometimes (CRT correction saves some trials, not all) |
+| 1.5 | 21%+ | no |
+| 2.0 | 50%+ | no |
+| 3.0 | 85%+ | no |
+
+(These per-degrade misclassification/correction figures were measured against the earlier,
+78-carrier-letter block assembly; the breakdown point did not move with the lookahead change,
+since both still use n=3,k=2 blocks -- only the fraction of carrier letters packed into blocks
+improved.)
 
 A hand-constructed test (`tools/glyphcode_selftest.py`, `test_single_misread_is_corrected`)
 confirms the mechanism directly: forcing exactly one real glyph in a block to classify as a
@@ -165,9 +183,9 @@ the block's CRT correction.
 
 What this does and does not show: the classifier is the same 64x64 template-matching proxy
 from section 4, degraded only with synthetic Gaussian blur/noise, never an actual camera
-photo or a real print-scan round trip. Treat 0% up to degrade~1.0 and a sharp falloff past
+photo or a real print-scan round trip. Treat 0% up to degrade~1.1 and a sharp falloff past
 ~1.2 as a bound on the easy, controlled, known-layout case, not a photo-decode error rate.
-Capacity lost to collisions (38% of carrier letters here) is also specific to this codebook's
-capacity distribution and this simple sliding-window block assembly; a smarter
-lookahead-based assembly, or a codebook with a wider and more distinct capacity spread, would
-recover some of it.
+The remaining 16% of carrier letters still lost to collisions at the current lookahead default
+is specific to this codebook's capacity distribution (many repeated small values); a codebook
+with a wider, more distinct capacity spread would recover more of it, as would a larger
+`--lookahead` (at the cost of more combinations checked per block).

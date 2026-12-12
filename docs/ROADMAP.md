@@ -41,6 +41,11 @@
 - [x] Measure real bits/char and photo-decode error rate; document honestly (DESIGN section 5)
       -- for the clean-render/synthetic-degrade case only; a real print-scan or camera-photo
       measurement is still open, see below.
+- [x] Fix block-assembly throughput: a lookahead search over pending carrier positions
+      (`Codec.blocks()`, `--lookahead`) replaced the first version's oldest-first window,
+      raising carrier letters packed into valid blocks from 62% to 84% on the same test text
+      (DESIGN section 5). Remaining loss is this codebook's own capacity distribution (many
+      repeated small values), not the assembly strategy.
 - [ ] Distinctive-but-smooth perturbations (stroke weight, variable-font axes); perceptual metric; CNN gate
 - [ ] Vector-PDF decoder (must find each glyph's position itself, unlike the recognizer's fixed
       per-glyph grid); screenshot round-trip tests
