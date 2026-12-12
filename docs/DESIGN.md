@@ -65,9 +65,15 @@ What we can and cannot reproduce
   block when one of five glyphs is misread. Capacity per block is floor(log2) of the product
   of the three smallest moduli.
 
-Build order: (1) codebook builder script (Python, offline; `tools/build_codebook.py`, first version done) → (2) vector-PDF decoder →
-(3) raster classifier trained offline, exported to TFLite → (4) on-device decode in the
-Scan screen → (5) encoder UI (type payload, pick font, export PDF/PNG).
+Build order: (1) codebook builder script (Python, offline; `tools/build_codebook.py`, done) →
+(2) recognizer for the isolated, known-text raster case (Python, offline; `tools/glyphcode_codec.py`,
+first version done, section 4 below) → (3) vector-PDF decoder (still open: needs real font
+shaping and must find each glyph's position itself, unlike (2)'s fixed per-glyph grid) →
+(4) raster classifier trained offline, exported to TFLite, and tested against actual camera
+photos (still open: (2)'s classifier is the same template-matching proxy the builder uses to
+gate variants, not a trained CNN, and has only been run against synthetic blur/noise, not a
+photo) → (5) on-device decode in the Scan screen → (6) encoder UI (type payload, pick font,
+export PDF/PNG).
 
 Open design questions
 * Which open fonts (license permitting redistribution of modified glyphs)?
@@ -118,3 +124,50 @@ What this does and does not tell us
 * Perturbations are not checked for outline validity (self-intersections, hinting).
 * DejaVu Sans is the test font only; confirm its license terms before shipping modified
   glyphs, or choose an OFL font.
+
+## 5. Recognizer: encode/decode round trip and what it actually measures
+
+`tools/glyphcode_codec.py` is the first working encode -> render -> recognize -> CRT-decode
+round trip (`encode`/`decode`/`demo` subcommands), built against a full a-z codebook from
+`build_codebook.py` at eps=0.026 (the smooth-warp, still-legible operating point from
+section 4; capacities ranged 1-9 per letter, mean 3.8, `i l p r v` stuck at 1).
+
+**A real bug this surfaced, not caught by `crt_code.py`'s own tests:** the paper's n=5, k=3
+block size assumes moduli with enough headroom to be pairwise coprime (the module's own
+tests use hand-picked 30/28/26/25/23). This codebook's actual capacities are small integers,
+mostly 2-9, and **there is no set of 5 pairwise-coprime integers below 10 at all** (at most
+4 exist that low, e.g. 5, 7, 8, 9) -- so n=5 blocks can never form against this codebook, in
+any cover text, no matter how block assembly is ordered. `glyphcode_codec.py` therefore
+defaults to n=3, k=2 (any 2 of 3 residues recover the block, so it still corrects exactly one
+misread) and takes `--block-n`/`--block-k` so a future higher-capacity codebook can use larger
+blocks. `Codec.blocks()` also had to stop treating `coprime_moduli`'s `ValueError` as fatal:
+a window of 5 (now 3) carrier letters with colliding capacities just gets retried with the
+next candidate rather than crashing, at the cost of that letter carrying no data.
+
+Measured, against a 190-character pangram-style cover text (125 of 190 characters are
+carrier letters; the n=3 block assembly above packs 78 of those 125 into 26 valid blocks,
+i.e. 62% of carrier letters end up used -- the rest are lost to capacity collisions):
+
+| synthetic degrade (blur sigma x1.2px, noise sigma x8%) | glyph misclassification rate | payload recovered exactly |
+|---|---|---|
+| 0 (clean render) | 0% | yes |
+| 0.1 - 1.0 | 0% | yes |
+| 1.1 | 0% | yes |
+| 1.2 - 1.4 | roughly 0-22%, varies by seed | sometimes (CRT correction saves some trials, not all) |
+| 1.5 | 21.8% | no |
+| 2.0 | 52.6% | no |
+| 3.0 | 84.6% | no |
+
+A hand-constructed test (`tools/glyphcode_selftest.py`, `test_single_misread_is_corrected`)
+confirms the mechanism directly: forcing exactly one real glyph in a block to classify as a
+different valid variant (not a synthetic integer flip) still recovers the exact payload via
+the block's CRT correction.
+
+What this does and does not show: the classifier is the same 64x64 template-matching proxy
+from section 4, degraded only with synthetic Gaussian blur/noise, never an actual camera
+photo or a real print-scan round trip. Treat 0% up to degrade~1.0 and a sharp falloff past
+~1.2 as a bound on the easy, controlled, known-layout case, not a photo-decode error rate.
+Capacity lost to collisions (38% of carrier letters here) is also specific to this codebook's
+capacity distribution and this simple sliding-window block assembly; a smarter
+lookahead-based assembly, or a codebook with a wider and more distinct capacity spread, would
+recover some of it.

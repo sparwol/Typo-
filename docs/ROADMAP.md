@@ -32,11 +32,23 @@
 ## 4. GlyphCode
 - [x] Offline codebook builder, first version (PIL/fontTools; proxy separability gate). See DESIGN section 4
 - [x] First visual check: random jitter is visibly bad; smooth warp usable at about 2% (DESIGN section 4)
+- [x] Recognizer for the isolated, known-text raster case (`tools/glyphcode_codec.py`): encode,
+      render, classify, CRT-decode round trip against a real a-z codebook. Found and fixed a
+      real bug along the way: the paper's n=5,k=3 CRT block never forms against this
+      codebook's actual (small, collision-prone) capacities, so this ships n=3,k=2 by default
+      (configurable via `--block-n`/`--block-k` for a future higher-capacity codebook). See
+      DESIGN section 5.
+- [x] Measure real bits/char and photo-decode error rate; document honestly (DESIGN section 5)
+      -- for the clean-render/synthetic-degrade case only; a real print-scan or camera-photo
+      measurement is still open, see below.
 - [ ] Distinctive-but-smooth perturbations (stroke weight, variable-font axes); perceptual metric; CNN gate
-- [ ] Vector-PDF decoder; screenshot round-trip tests
-- [ ] CNN training with print/camera augmentation → TFLite
+- [ ] Vector-PDF decoder (must find each glyph's position itself, unlike the recognizer's fixed
+      per-glyph grid); screenshot round-trip tests
+- [ ] CNN training with print/camera augmentation → TFLite (current recognizer uses the same
+      template-matching proxy the builder uses, not a trained classifier)
 - [ ] On-device decode; encoder UI
-- [ ] Measure real bits/char and photo-decode error rate; document honestly
+- [ ] Re-measure bits/char and error rate against an actual print-scan or camera-photo round
+      trip, not just synthetic blur/noise
 
 ## 5. Reporting
 - [ ] Per-scan evidence record (timestamp, source, findings) in a format that drops into

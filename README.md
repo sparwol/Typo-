@@ -24,7 +24,7 @@ work, physical/onsite tests where the "evidence" is a photo of a screen or a pri
 | **Scan** | Camera/screenshot OCR → extract domains, emails, URLs → analyze | Wired up: OCR -> `Scanner` -> findings panel; builds, not yet run on a device |
 | **Lookalike analysis** | Flags homoglyph, mixed-script, `rn`→`m` style ASCII confusion, bitsquat, transposition, omission, repetition, TLD swap against a protected-domain list | Python reference + Kotlin port, 12 tests each (`reference/`, `core/`) |
 | **Permutation lab** | Generates the same permutation classes for a domain you are authorized to assess (watchlists, takedown sweeps) | Reference impl done |
-| **GlyphCode** | FontCode-style encode/decode: payload → per-letter glyph variants with Chinese-Remainder error correction | CRT ECC done (Python + Kotlin); offline codebook builder first version in `tools/`; recognizer not started |
+| **GlyphCode** | FontCode-style encode/decode: payload → per-letter glyph variants with Chinese-Remainder error correction | CRT ECC done (Python + Kotlin); offline codebook builder in `tools/`; recognizer first version done for the isolated, known-text raster case (`tools/glyphcode_codec.py`), clean through synthetic degrade ~1.0, falls off past ~1.2-1.4 (DESIGN section 5); vector-PDF decoder and a trained/on-device classifier are still open |
 
 ## What the lookalike engine catches
 
@@ -47,6 +47,8 @@ app/          Android app (Kotlin, CameraX 1.7, ML Kit on-device OCR); builds, n
 core/         Standalone pure-JVM Kotlin build (Gradle 9.1, Kotlin 2.2): lookalike engine + CRT code + JUnit tests
 reference/    Python reference implementation + tests (spec and test vectors)
 tools/        build_codebook.py: offline GlyphCode codebook builder
+              glyphcode_codec.py: encode/decode CLI for the isolated, known-text raster case
+              glyphcode_selftest.py: regression tests for the above
 docs/         DESIGN.md (architecture, GlyphCode design), ROADMAP.md, TOOLCHAIN.md
 ```
 
